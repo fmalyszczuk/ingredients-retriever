@@ -109,4 +109,18 @@ class RecipeTextExtractorTest {
 
         assertThrows(RecipeExtractionException.class, () -> extractor.extract("soup"));
     }
+
+    @Test
+    void extract_readsTheServings_andTreatsZeroAsUnknown() {
+        when(ollamaChatClient.chatStructured(any(), any())).thenReturn("""
+                {"title": "Soup", "servings": 4, "ingredients": [{"name": "rice", "quantity": 1, "unit": "cup"}]}""",
+                """
+                {"title": "Soup", "servings": 0, "ingredients": [{"name": "rice", "quantity": 1, "unit": "cup"}]}""",
+                """
+                {"title": "Soup", "ingredients": [{"name": "rice", "quantity": 1, "unit": "cup"}]}""");
+
+        assertEquals(4, extractor.extract("soup").servings());
+        assertNull(extractor.extract("soup").servings());
+        assertNull(extractor.extract("soup").servings());
+    }
 }

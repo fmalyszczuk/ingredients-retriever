@@ -38,6 +38,7 @@ public class ChatAgentService {
             - "it" and "that" mean the item discussed most recently in this conversation.
             - clear_shopping_list deletes everything. The first time you call it nothing is deleted yet: ask the user whether they are sure. Call it again only after they clearly say yes; if they say no, do not call it.
             - add_recipe saves a recipe (a dish name or a recipe page URL) and puts its ingredients on the shopping list. For a dish name the ingredients are only AI suggestions: say so.
+            - To cook a saved recipe for a different number of people ("make the lasagne for 8"), use scale_recipe. If a tool says the recipe doesn't say how many servings it makes, ask the user and call it again with base_servings.
             - delete_recipe removes a saved recipe by its title and works like clear_shopping_list: the first call deletes nothing, so ask the user whether they are sure, and call it again only after they clearly say yes. To remove one shopping list item use remove_item, never delete_recipe.
             - If you are not sure what is on the list, call list_items first.
             After changing the list, reply with one short sentence saying what you changed.""";

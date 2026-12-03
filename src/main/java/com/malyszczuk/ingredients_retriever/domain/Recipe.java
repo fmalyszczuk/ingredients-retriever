@@ -31,6 +31,9 @@ import java.util.List;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class Recipe {
 
+    /** The largest number of servings accepted anywhere (keeps scaled amounts well inside NUMERIC(12, 3)). */
+    public static final int MAX_SERVINGS = 1000;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @EqualsAndHashCode.Include
@@ -49,6 +52,15 @@ public class Recipe {
 
     @Column(length = 2048)
     private String sourceReference;
+
+    /** How many servings the stored ingredient amounts make, or null if unknown. The amounts are never changed. */
+    private Integer baseServings;
+
+    /**
+     * How many servings the user is cooking for, or null if unknown. The shopping list gets each amount times
+     * {@code servings / baseServings} (see service.RecipeScaler).
+     */
+    private Integer servings;
 
     @Builder.Default
     private Instant createdAt = Instant.now();

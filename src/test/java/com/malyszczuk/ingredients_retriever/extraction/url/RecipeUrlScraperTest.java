@@ -14,6 +14,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -112,5 +113,25 @@ class RecipeUrlScraperTest {
         when(pageFetcher.fetch("http://169.254.169.254/")).thenThrow(new UnsafeUrlException("private or internal"));
 
         assertThrows(UnsafeUrlException.class, () -> scraper.scrape("http://169.254.169.254/"));
+    }
+
+    @Test
+    void extract_readsHowManyServingsThePageSaysItMakes() {
+        String html = """
+                <html><head><script type="application/ld+json">
+                {"@type":"Recipe","name":"Lasagne","recipeYield":["6","6 servings"],"recipeIngredient":["500 g beef mince"]}
+                </script></head><body></body></html>""";
+
+        assertEquals(6, scraper.extract(Jsoup.parse(html), "https://example.com/lasagne").servings());
+    }
+
+    @Test
+    void extract_leavesServingsUnknown_whenThePageHasNoYield() {
+        String html = """
+                <html><head><script type="application/ld+json">
+                {"@type":"Recipe","name":"Lasagne","recipeIngredient":["500 g beef mince"]}
+                </script></head><body></body></html>""";
+
+        assertNull(scraper.extract(Jsoup.parse(html), "https://example.com/lasagne").servings());
     }
 }

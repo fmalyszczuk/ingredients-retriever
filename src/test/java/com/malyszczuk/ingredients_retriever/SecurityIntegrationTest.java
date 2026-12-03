@@ -140,6 +140,7 @@ class SecurityIntegrationTest extends PostgresIntegrationTest {
         endpoints.add(new Endpoint(HttpMethod.DELETE, "/shopping-list", null));
         endpoints.add(new Endpoint(HttpMethod.GET, "/recipes", null));
         endpoints.add(new Endpoint(HttpMethod.GET, "/recipes/1", null));
+        endpoints.add(new Endpoint(HttpMethod.PATCH, "/recipes/1", "{\"servings\": 2}"));
         endpoints.add(new Endpoint(HttpMethod.POST, "/recipes", "{\"title\": \"x\", \"ingredients\": [{\"name\": \"a\"}]}"));
         endpoints.add(new Endpoint(HttpMethod.DELETE, "/recipes/1", null));
         endpoints.add(new Endpoint(HttpMethod.POST, "/recipes/from-url", "{\"url\": \"https://example.com/r\"}"));

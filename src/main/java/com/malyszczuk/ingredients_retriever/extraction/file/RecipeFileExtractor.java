@@ -28,6 +28,7 @@ public class RecipeFileExtractor {
             Extract the recipe as JSON.
             - "is_dish": false if there is no recipe (then leave "ingredients" empty), otherwise true.
             - "title": the recipe title as written.
+            - "servings": how many servings or portions the recipe says it makes ("Serves 4" is 4), or 0 if it does not say.
             - "ingredients": ONLY the ingredients the recipe lists, with their amounts as written. Do not add ingredients that are not listed.
               - "name": lowercase, singular where natural, no preparation notes (write "onion", not "chopped onion").
               - "quantity": always a positive number. Write fractions as decimals: 1/4 is 0.25, 1/2 is 0.5, 3/4 is 0.75, 1 1/4 is 1.25, 1 1/2 is 1.5. If no amount is given (e.g. "salt to taste"), use a small amount such as 1 tsp.

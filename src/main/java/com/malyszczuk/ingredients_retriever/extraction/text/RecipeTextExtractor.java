@@ -19,6 +19,7 @@ public class RecipeTextExtractor {
             Reply with a typical recipe for about 4 servings as JSON.
             - "is_dish": false if the text is not the name of a food or dish (then leave "ingredients" empty), otherwise true.
             - "title": the dish name, in title case.
+            - "servings": how many servings the ingredient amounts make (4).
             - "ingredients": every ingredient needed to shop for.
               - "name": lowercase, singular where natural, no preparation notes (write "onion", not "chopped onion").
               - "quantity": always a positive number. For seasonings "to taste", use a small amount such as 1 tsp.

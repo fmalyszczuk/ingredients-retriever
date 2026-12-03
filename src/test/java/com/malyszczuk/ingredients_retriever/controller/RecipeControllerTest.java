@@ -12,7 +12,10 @@ import com.malyszczuk.ingredients_retriever.dto.IngredientRequest;
 import com.malyszczuk.ingredients_retriever.extraction.RecipeExtractionException;
 import com.malyszczuk.ingredients_retriever.net.UnsafeUrlException;
 import com.malyszczuk.ingredients_retriever.extraction.file.UnsupportedFileTypeException;
+import com.malyszczuk.ingredients_retriever.service.RecipeScaler;
 import com.malyszczuk.ingredients_retriever.service.RecipeService;
+import com.malyszczuk.ingredients_retriever.service.UnitConverter;
+import org.springframework.context.annotation.Import;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -33,6 +36,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // Controller logic only: authentication is covered by SecurityIntegrationTest, which runs the real filter chain.
 @WebMvcTest(RecipeController.class)
+@Import({RecipeScaler.class, UnitConverter.class})
 @AutoConfigureMockMvc(addFilters = false)
 class RecipeControllerTest {
 
@@ -71,7 +76,7 @@ class RecipeControllerTest {
         CreateRecipeRequest request = new CreateRecipeRequest("Pancakes", null,
                 List.of(new IngredientRequest("eggs", BigDecimal.valueOf(2), "pcs")));
 
-        when(recipeService.addRecipe(eq("Pancakes"), eq(RecipeSource.MANUAL), isNull(), any()))
+        when(recipeService.addRecipe(eq("Pancakes"), eq(RecipeSource.MANUAL), isNull(), any(), isNull(), isNull()))
                 .thenReturn(recipe);
 
         mockMvc.perform(post("/recipes")
@@ -96,7 +101,7 @@ class RecipeControllerTest {
     void addRecipeFromText_returnsCreatedRecipe() throws Exception {
         Recipe recipe = Recipe.builder().id(1L).title("Pancakes").sourceType(RecipeSource.TEXT).build();
         recipe.setIngredients(List.of(Ingredient.builder().id(1L).name("flour").recipe(recipe).build()));
-        when(recipeService.addRecipeFromText("pancakes")).thenReturn(recipe);
+        when(recipeService.addRecipeFromText("pancakes", null, null)).thenReturn(recipe);
 
         mockMvc.perform(post("/recipes/from-text")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -116,7 +121,7 @@ class RecipeControllerTest {
 
     @Test
     void addRecipeFromText_returnsUnprocessable_whenExtractionFails() throws Exception {
-        when(recipeService.addRecipeFromText("asdf")).thenThrow(new RecipeExtractionException("no ingredients"));
+        when(recipeService.addRecipeFromText("asdf", null, null)).thenThrow(new RecipeExtractionException("no ingredients"));
 
         mockMvc.perform(post("/recipes/from-text")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -126,7 +131,7 @@ class RecipeControllerTest {
 
     @Test
     void addRecipeFromText_returnsServiceUnavailable_whenOllamaIsDown() throws Exception {
-        when(recipeService.addRecipeFromText("pancakes")).thenThrow(new ResourceAccessException("connection refused"));
+        when(recipeService.addRecipeFromText("pancakes", null, null)).thenThrow(new ResourceAccessException("connection refused"));
 
         mockMvc.perform(post("/recipes/from-text")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -139,7 +144,7 @@ class RecipeControllerTest {
         byte[] content = "2 eggs".getBytes();
         Recipe recipe = Recipe.builder().id(1L).title("Omelette").sourceType(RecipeSource.FILE).build();
         recipe.setIngredients(List.of(Ingredient.builder().id(1L).name("eggs").recipe(recipe).build()));
-        when(recipeService.addRecipeFromFile("omelette.txt", content)).thenReturn(recipe);
+        when(recipeService.addRecipeFromFile("omelette.txt", content, null, null)).thenReturn(recipe);
 
         mockMvc.perform(multipart("/recipes/from-file")
                         .file(new MockMultipartFile("file", "C:\\fakepath\\omelette.txt", "text/plain", content)))
@@ -163,7 +168,7 @@ class RecipeControllerTest {
 
     @Test
     void addRecipeFromFile_returnsUnsupportedMediaType_forUnknownFileTypes() throws Exception {
-        when(recipeService.addRecipeFromFile(eq("data.zip"), any()))
+        when(recipeService.addRecipeFromFile(eq("data.zip"), any(), isNull(), isNull()))
                 .thenThrow(new UnsupportedFileTypeException("Unsupported file type"));
 
         mockMvc.perform(multipart("/recipes/from-file")
@@ -173,7 +178,7 @@ class RecipeControllerTest {
 
     @Test
     void addRecipeFromFile_returnsUnprocessable_whenNothingCanBeExtracted() throws Exception {
-        when(recipeService.addRecipeFromFile(eq("scan.pdf"), any()))
+        when(recipeService.addRecipeFromFile(eq("scan.pdf"), any(), isNull(), isNull()))
                 .thenThrow(new RecipeExtractionException("No text found"));
 
         mockMvc.perform(multipart("/recipes/from-file")
@@ -242,7 +247,7 @@ class RecipeControllerTest {
 
     @Test
     void addRecipeFromUrl_returnsBadRequest_whenTheUrlPointsAtAPrivateAddress() throws Exception {
-        when(recipeService.addRecipeFromUrl("http://169.254.169.254/latest/meta-data/"))
+        when(recipeService.addRecipeFromUrl("http://169.254.169.254/latest/meta-data/", null, null))
                 .thenThrow(new UnsafeUrlException("The URL points to a private or internal network address, so it can't be fetched"));
 
         mockMvc.perform(post("/recipes/from-url")
@@ -254,7 +259,7 @@ class RecipeControllerTest {
 
     @Test
     void addRecipeFromUrl_returnsUnprocessable_whenThePageCannotBeFetched() throws Exception {
-        when(recipeService.addRecipeFromUrl("https://example.com/r"))
+        when(recipeService.addRecipeFromUrl("https://example.com/r", null, null))
                 .thenThrow(new RecipeExtractionException("Could not fetch recipe page: https://example.com/r (The page answered with HTTP 403)"));
 
         mockMvc.perform(post("/recipes/from-url")
@@ -273,5 +278,96 @@ class RecipeControllerTest {
                 .andExpect(status().isBadRequest());
 
         org.mockito.Mockito.verifyNoInteractions(recipeService);
+    }
+
+    // --- servings scaling ---
+
+    private Recipe scaledLasagne() {
+        Recipe recipe = Recipe.builder().id(3L).title("Lasagne").sourceType(RecipeSource.URL).baseServings(4).servings(6).build();
+        recipe.addIngredient(Ingredient.builder().id(1L).name("beef mince").quantity(BigDecimal.valueOf(500)).unit("g").build());
+        recipe.addIngredient(Ingredient.builder().id(2L).name("onion").quantity(BigDecimal.ONE).unit("pcs").build());
+        return recipe;
+    }
+
+    @Test
+    void changeServings_returnsTheRecipe_withItsOwnAndItsShoppingAmounts() throws Exception {
+        when(recipeService.changeServings(3L, 6, null)).thenReturn(scaledLasagne());
+
+        mockMvc.perform(patch("/recipes/3").contentType(MediaType.APPLICATION_JSON).content("{\"servings\": 6}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseServings").value(4))
+                .andExpect(jsonPath("$.servings").value(6))
+                .andExpect(jsonPath("$.ingredients[0].quantity").value(500))
+                .andExpect(jsonPath("$.ingredients[0].shoppingQuantity").value(750))
+                .andExpect(jsonPath("$.ingredients[1].quantity").value(1))
+                .andExpect(jsonPath("$.ingredients[1].shoppingQuantity").value(2));
+    }
+
+    @Test
+    void changeServings_passesBaseServingsOn() throws Exception {
+        when(recipeService.changeServings(3L, 8, 4)).thenReturn(scaledLasagne());
+
+        mockMvc.perform(patch("/recipes/3").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"servings\": 8, \"baseServings\": 4}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void changeServings_needsServings() throws Exception {
+        mockMvc.perform(patch("/recipes/3").contentType(MediaType.APPLICATION_JSON).content("{\"baseServings\": 4}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void changeServings_ofARecipeThatDoesNotSayWhatItMakes_is400WithAnExplanation() throws Exception {
+        when(recipeService.changeServings(3L, 8, null))
+                .thenThrow(new IllegalArgumentException("This recipe doesn't say how many servings it makes"));
+
+        mockMvc.perform(patch("/recipes/3").contentType(MediaType.APPLICATION_JSON).content("{\"servings\": 8}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("doesn't say how many servings")));
+    }
+
+    @Test
+    void changeServings_ofAMissingRecipe_is404() throws Exception {
+        when(recipeService.changeServings(9L, 2, null)).thenThrow(new NoSuchElementException("No recipe with id 9"));
+
+        mockMvc.perform(patch("/recipes/9").contentType(MediaType.APPLICATION_JSON).content("{\"servings\": 2}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void addRecipe_passesServingsOn() throws Exception {
+        when(recipeService.addRecipe(eq("Lasagne"), eq(RecipeSource.MANUAL), isNull(), any(), eq(6), eq(4)))
+                .thenReturn(scaledLasagne());
+
+        mockMvc.perform(post("/recipes").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"title": "Lasagne", "baseServings": 4, "servings": 6,
+                         "ingredients": [{"name": "beef mince", "quantity": 500, "unit": "g"}]}"""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.servings").value(6));
+    }
+
+    @Test
+    void addRecipeFromUrl_andFromText_passServingsOn() throws Exception {
+        when(recipeService.addRecipeFromUrl("https://example.com/lasagne", 6, null)).thenReturn(scaledLasagne());
+        when(recipeService.addRecipeFromText("lasagne", 6, 4)).thenReturn(scaledLasagne());
+
+        mockMvc.perform(post("/recipes/from-url").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\": \"https://example.com/lasagne\", \"servings\": 6}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/recipes/from-text").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\": \"lasagne\", \"servings\": 6, \"baseServings\": 4}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void addRecipeFromFile_takesServingsAsFormFields() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "lasagne.txt", "text/plain", "500 g beef mince".getBytes());
+        when(recipeService.addRecipeFromFile(eq("lasagne.txt"), any(), eq(6), eq(4))).thenReturn(scaledLasagne());
+
+        mockMvc.perform(multipart("/recipes/from-file").file(file).param("servings", "6").param("baseServings", "4"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ingredients[0].shoppingQuantity").value(750));
     }
 }

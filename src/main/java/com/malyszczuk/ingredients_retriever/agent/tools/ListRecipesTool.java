@@ -53,6 +53,9 @@ public class ListRecipesTool implements AgentTool {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", recipe.getId());
         result.put("title", recipe.getTitle());
+        if (recipe.getServings() != null) {
+            result.put("servings", recipe.getServings());
+        }
         result.put("ingredients", RecipeToolSupport.describeIngredients(recipe));
         return result;
     }

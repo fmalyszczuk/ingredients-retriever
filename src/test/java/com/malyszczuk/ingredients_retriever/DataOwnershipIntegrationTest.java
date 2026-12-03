@@ -112,6 +112,17 @@ class DataOwnershipIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void anotherUsersRecipe_cannotBeRescaled() throws Exception {
+        long aliceRecipe = createRecipe(alice, "Alice's Pancakes");
+
+        assertEquals(404, bob.sendWithCsrf("PATCH", "/recipes/" + aliceRecipe, "{\"servings\": 8, \"baseServings\": 1}").statusCode());
+
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM recipes WHERE servings IS NULL", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM shopping_list_items WHERE quantity <> 200", Integer.class),
+                "her list must be untouched, and nothing may appear on his");
+    }
+
+    @Test
     void addingARecipe_putsItsIngredientsOnTheOwnersListOnly() throws Exception {
         createRecipe(alice, "Pancakes");
 

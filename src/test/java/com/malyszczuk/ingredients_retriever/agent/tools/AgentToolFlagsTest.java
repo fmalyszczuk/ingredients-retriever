@@ -14,8 +14,9 @@ class AgentToolFlagsTest {
         assertTrue(new UpdateItemTool(null).changesShoppingList());
         assertTrue(new ConvertItemUnitTool(null).changesShoppingList());
         assertTrue(new ClearShoppingListTool(null).changesShoppingList());
-        assertTrue(new AddRecipeTool(null).changesShoppingList());
+        assertTrue(new AddRecipeTool(null, null).changesShoppingList());
         assertTrue(new DeleteRecipeTool(null).changesShoppingList());
+        assertTrue(new ScaleRecipeTool(null, null).changesShoppingList());
     }
 
     @Test
@@ -28,7 +29,8 @@ class AgentToolFlagsTest {
     void onlyDestructiveToolsRequireConfirmation() {
         assertTrue(new ClearShoppingListTool(null).requiresConfirmation());
         assertTrue(new DeleteRecipeTool(null).requiresConfirmation());
-        assertFalse(new AddRecipeTool(null).requiresConfirmation());
+        assertFalse(new AddRecipeTool(null, null).requiresConfirmation());
+        assertFalse(new ScaleRecipeTool(null, null).requiresConfirmation());
         assertFalse(new ListRecipesTool(null).requiresConfirmation());
         assertFalse(new AddItemTool(null).requiresConfirmation());
         assertFalse(new RemoveItemTool(null).requiresConfirmation());

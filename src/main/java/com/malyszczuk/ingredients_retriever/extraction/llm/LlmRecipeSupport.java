@@ -2,6 +2,7 @@ package com.malyszczuk.ingredients_retriever.extraction.llm;
 
 import com.malyszczuk.ingredients_retriever.dto.IngredientRequest;
 import com.malyszczuk.ingredients_retriever.extraction.RecipeExtractionException;
+import com.malyszczuk.ingredients_retriever.extraction.ServingsParser;
 import com.malyszczuk.ingredients_retriever.extraction.text.ExtractedRecipe;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -40,12 +41,13 @@ public final class LlmRecipeSupport {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("is_dish", Map.of("type", "boolean"));
         properties.put("title", Map.of("type", "string"));
+        properties.put("servings", Map.of("type", "integer"));
         properties.put("ingredients", Map.of("type", "array", "items", ingredientSchema));
 
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("properties", properties);
-        schema.put("required", List.of("is_dish", "title", "ingredients"));
+        schema.put("required", List.of("is_dish", "title", "servings", "ingredients"));
         return schema;
     }
 
@@ -75,7 +77,9 @@ public final class LlmRecipeSupport {
         }
 
         String title = root.path("title").asString("").trim();
-        return new ExtractedRecipe(title.isEmpty() ? fallbackTitle : title, ingredients);
+        // 0 (or anything out of range) is how the prompts ask the model to say "not stated"
+        return new ExtractedRecipe(title.isEmpty() ? fallbackTitle : title, ingredients,
+                ServingsParser.parse(root.path("servings")));
     }
 
     private static List<IngredientRequest> parseIngredients(JsonNode ingredientsNode) {

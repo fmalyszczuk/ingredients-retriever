@@ -1,6 +1,7 @@
 package com.malyszczuk.ingredients_retriever.extraction.url;
 
 import com.malyszczuk.ingredients_retriever.extraction.RecipeExtractionException;
+import com.malyszczuk.ingredients_retriever.extraction.ServingsParser;
 import lombok.RequiredArgsConstructor;
 import com.malyszczuk.ingredients_retriever.net.FetchedPage;
 import com.malyszczuk.ingredients_retriever.net.SafePageFetcher;
@@ -127,6 +128,6 @@ public class RecipeUrlScraper {
             throw new RecipeExtractionException("Recipe data found at " + url + " but it contained no ingredients");
         }
 
-        return new RawRecipe(title, ingredientLines);
+        return new RawRecipe(title, ingredientLines, ServingsParser.parse(recipeNode.path("recipeYield")));
     }
 }

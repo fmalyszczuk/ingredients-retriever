@@ -25,6 +25,8 @@ Frontend repo: https://github.com/fmalyszczuk/pantrypal-frontend
 - A merged shopping list that sums quantities for repeated ingredients,
   converting between compatible units (200 g + 1 kg = 1200 g) and keeping
   amounts that can't be added (1 pcs onion + 200 g onion) in separate rows.
+- **Servings scaling**: cook a recipe for a different number of people and its amounts on the shopping
+  list scale to match (see [Servings](#servings)).
 - Mark items purchased, edit quantity/unit, or clear the whole list.
 - Automatic unit conversion within the same unit family (weight: mg/g/kg/lb,
   volume: ml/l/pint/oz/tsp/tbsp/cup) — count-based units like `pcs` are left
@@ -67,7 +69,7 @@ The API listens on `http://localhost:8080`. Recipes and the shopping list are st
 in PostgreSQL, so they **survive restarting the app and the database** (`docker compose
 down` keeps the data, `docker compose down -v` deletes it). The schema is created by
 Flyway migrations in `src/main/resources/db/migration`; to change it, add a new
-`V<n>__...sql` file (the next free number, currently `V6`) rather than editing an applied one. The app will not start unless the
+`V<n>__...sql` file (the next free number, currently `V7`) rather than editing an applied one. The app will not start unless the
 database is reachable. Connection settings can be overridden with `PANTRYPAL_DB_URL`,
 `PANTRYPAL_DB_USER` and `PANTRYPAL_DB_PASSWORD` (the defaults are for local development
 only). To look inside:
@@ -107,6 +109,7 @@ running (without it they are skipped).
 | `DELETE` | `/shopping-list` | Clear the whole list |
 | `GET` | `/recipes` | List saved recipes |
 | `GET` | `/recipes/{id}` | Get one recipe |
+| `PATCH` | `/recipes/{id}` | Cook a recipe for a different number of servings (`{ "servings": 8 }`); its shopping-list amounts change to match |
 | `DELETE` | `/recipes/{id}` | Delete a recipe (`?removeFromShoppingList=true` also subtracts its ingredients from the list) |
 | `POST` | `/recipes` | Add a recipe by typing in its ingredients |
 | `POST` | `/recipes/from-url` | Add a recipe by scraping a recipe page |
@@ -114,6 +117,31 @@ running (without it they are skipped).
 | `POST` | `/recipes/from-file` | Add a recipe from an uploaded PDF, DOCX, TXT or image (multipart, field `file`) |
 | `POST` | `/chat` | Talk to the shopping list in plain English (optional `conversationId` for memory) |
 | `DELETE` | `/chat/{conversationId}` | Forget a conversation |
+
+## Servings
+
+A recipe keeps its ingredient amounts exactly as the source gives them, together with two numbers:
+
+- `baseServings`: how many servings those amounts make. It comes from the page's `recipeYield`, from the
+  uploaded document, or from the model (dish names are suggested for 4). It is `null` when nothing says.
+- `servings`: how many servings you cook for. It defaults to `baseServings`.
+
+What goes on the shopping list is each amount × `servings / baseServings`. Weights and volumes keep three
+decimals; counts (`pcs`, cans, cloves, or no unit) are rounded **up** to a whole number, so 1.5 eggs becomes 2.
+Each ingredient in a recipe response has both its own `quantity` and the `shoppingQuantity` that went on the list.
+
+- Every way of adding a recipe takes optional `servings` and `baseServings`: JSON fields for `POST /recipes`,
+  `/from-url` and `/from-text`, form fields next to `file` for `/from-file`. `baseServings` overrides what the
+  source says, and is how you give it when the source says nothing.
+- `PATCH /recipes/{id}` with `{ "servings": 8 }` (and `baseServings` if needed) re-scales a saved recipe. It
+  takes the old amounts off the list and puts the new ones on, so other recipes' share of an item is untouched.
+  Deleting a recipe with `removeFromShoppingList=true` takes off exactly the scaled amounts it added.
+- Asking for `servings` when the recipe's `baseServings` is unknown answers **400** with an explanation; send
+  `baseServings` too. Servings must be between 1 and 1000.
+- In `/chat`: "add lasagne for 6" or "make the lasagne for 8 instead".
+
+Re-scaling works on the list as it is now: if you have edited or removed an item by hand since, the subtraction
+can't take off more than is there (a row at zero is removed).
 
 ## Authentication and CSRF
 
