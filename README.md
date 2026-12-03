@@ -1,7 +1,8 @@
 # PantryPal — Backend
 
-Give it a recipe, get a shopping list. PantryPal turns recipes (currently:
-a URL or manually-typed ingredients) into ingredients, and merges them into
+Give it a recipe, get a shopping list. PantryPal turns recipes (a URL, a dish
+name, an uploaded file or screenshot, or manually-typed ingredients) into
+ingredients, and merges them into
 one running shopping list — duplicate ingredients across recipes are
 summed instead of piling up as duplicates. There's also a chat endpoint
 backed by a local LLM (via [Ollama](https://ollama.com)) so you can manage
@@ -20,7 +21,7 @@ Frontend repo: https://github.com/fmalyszczuk/pantrypal-frontend
 - **Accounts and login**: sign up with an email and password, log in with a session
   cookie (HttpOnly, SameSite, CSRF-protected) stored in PostgreSQL, so logins survive restarts. Every other endpoint is closed to
   anonymous users, and each user only ever sees their own recipes, shopping list and chats.
-  Repeated wrong passwords and mass sign-ups are rate limited (429). Sign-up answers the same whether or not the address is taken (the owner is told by email). Set `PANTRYPAL_REQUIRE_HTTPS=true` for any deployment (HTTPS only, Secure cookies, HSTS); details in the API reference README.
+  Repeated wrong passwords and mass sign-ups are rate limited (429). Sign-up answers the same whether or not the address is taken (the owner is told by email). Set `PANTRYPAL_REQUIRE_HTTPS=true` for any deployment (HTTPS only, Secure cookies, HSTS); see [Authentication and CSRF](#authentication-and-csrf).
 - A merged shopping list that sums quantities for repeated ingredients,
   converting between compatible units (200 g + 1 kg = 1200 g) and keeping
   amounts that can't be added (1 pcs onion + 200 g onion) in separate rows.
@@ -66,7 +67,7 @@ The API listens on `http://localhost:8080`. Recipes and the shopping list are st
 in PostgreSQL, so they **survive restarting the app and the database** (`docker compose
 down` keeps the data, `docker compose down -v` deletes it). The schema is created by
 Flyway migrations in `src/main/resources/db/migration`; to change it, add a new
-`V2__...sql` file rather than editing an applied one. The app will not start unless the
+`V<n>__...sql` file (the next free number, currently `V6`) rather than editing an applied one. The app will not start unless the
 database is reachable. Connection settings can be overridden with `PANTRYPAL_DB_URL`,
 `PANTRYPAL_DB_USER` and `PANTRYPAL_DB_PASSWORD` (the defaults are for local development
 only). To look inside:
@@ -83,7 +84,7 @@ running (without it they are skipped).
 
 ## API overview
 
-**Everything below needs a logged-in user** (anonymous requests get `401`), except the three endpoints marked *open*. Requests that change data must also send the CSRF token from the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header. Full details are in the project's API reference README. The app must be called from the same origin as the frontend (use a dev-server proxy); there is intentionally no CORS.
+**Everything below needs a logged-in user** (anonymous requests get `401`), except the endpoints marked *open*. Requests that change data must also send the CSRF token from the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header; see [Authentication and CSRF](#authentication-and-csrf) below. The app must be called from the same origin as the frontend (use a dev-server proxy); there is intentionally no CORS.
 
 
 | Method | Path | What it does |
@@ -114,6 +115,52 @@ running (without it they are skipped).
 | `POST` | `/chat` | Talk to the shopping list in plain English (optional `conversationId` for memory) |
 | `DELETE` | `/chat/{conversationId}` | Forget a conversation |
 
+## Authentication and CSRF
+
+Login is a server-side session. The browser keeps two cookies:
+
+- `PANTRYPAL_SESSION`: the session id. HttpOnly (scripts can't read it), `SameSite=Lax`, 8 h idle timeout.
+  Sessions are stored in PostgreSQL, so they survive a restart.
+- `XSRF-TOKEN`: the CSRF token. Deliberately readable by scripts, because the frontend has to copy its value
+  into an `X-XSRF-TOKEN` header on every `POST`, `PATCH`, `PUT` and `DELETE`, including login and register.
+
+A typical client flow:
+
+1. `GET /auth/csrf` → `204`, sets the `XSRF-TOKEN` cookie.
+2. `POST /auth/register` with `{ "email", "password" }` and the `X-XSRF-TOKEN` header → `202`, whether or not
+   the address already had an account (the owner finds out by email). Passwords need at least 10 characters,
+   at most 72 bytes, and must not be a common password or the email address.
+3. Open the link from the verification email. The frontend page behind it posts the token to
+   `POST /auth/verify-email` → `204`. Without SMTP configured, emails are only written to the log.
+4. `POST /auth/login` → `200` with `{ id, email }` and the session cookie. On login the session id and the
+   CSRF token are both replaced, so re-read the `XSRF-TOKEN` cookie before the next request.
+5. Use the API. `GET /auth/me` answers `401` when the session is gone, so the frontend knows to show the login page.
+6. `POST /auth/logout` → `204`, clears both cookies.
+
+Errors to expect:
+
+| Status | When |
+|---|---|
+| `401` | Not logged in, or wrong email/password at login (all failures look the same) |
+| `403` | Missing or invalid CSRF token; login with an unconfirmed email address; plain HTTP when HTTPS is required |
+| `400` | Wrong current password on `/auth/password` or `/auth/delete-account` (never `401`, so the session isn't treated as expired) |
+| `429` | Too many login attempts, sign-ups or email requests; wait the number of seconds in `Retry-After` |
+
+The "send me a link" endpoints (`/auth/resend-verification`, `/auth/forgot-password`) answer `204` whatever the
+address. Changing or resetting the password ends the user's other sessions and sends a notice email.
+
+There is no CORS: serve the frontend from the same origin, for example through the dev server's proxy. Emailed links
+are built from `PANTRYPAL_PUBLIC_URL` (default `http://localhost:5173`).
+
+Settings worth knowing:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `PANTRYPAL_REQUIRE_HTTPS` | `false` | Refuse plain HTTP, mark cookies Secure, send HSTS. Turn it on for any deployment. |
+| `PANTRYPAL_FORWARD_HEADERS` | `none` | Set to `native` behind a trusted reverse proxy that terminates TLS |
+| `PANTRYPAL_COOKIE_SECURE` | follows `REQUIRE_HTTPS` | Secure flag on both cookies |
+| `PANTRYPAL_REQUIRE_VERIFIED_EMAIL` | `true` | `false` lets unconfirmed accounts log in (development only) |
+
 ## Project layout
 
 ```
@@ -122,6 +169,13 @@ service/        Business logic (shopping list, recipes, unit conversion)
 repository/     Spring Data JPA repositories
 domain/         JPA entities
 dto/            Request/response records
-agent/          Ollama tool-calling agent for /chat
+exception/      Global exception handler (error responses)
+agent/          Ollama tool-calling agent for /chat (tools in agent/tools/)
 extraction/     Recipe parsing (URL scraping, dish-name lookup and file reading via Ollama, ingredient line parsing)
+auth/           Accounts: sign-up, login, email verification, password reset, throttling, current user
+config/         Security (session, CSRF, HTTPS), password hashing and Ollama configuration
+mail/           Account emails (verification, reset and notices)
+net/            SSRF-safe fetching of user-supplied URLs (SafePageFetcher, UrlGuard)
 ```
+
+Database migrations live in `src/main/resources/db/migration`.

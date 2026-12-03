@@ -66,7 +66,7 @@ ingredients across recipes.
 - **Packaged deployment.** HTTPS is supported and documented (README, "Running over HTTPS", with a Caddy example) but there
   is no Dockerfile or production compose file (backend + PostgreSQL + reverse proxy, secrets in `.env`). Do it once the
   frontend exists, because the proxy config depends on how the frontend is built and served.
-- **Frontend** (`pantrypal-frontend`) does not know about any of the authentication work yet; the list of pages and
-  behaviours it needs is in the parent README, "Suggested frontend starting points", step 0.
+- **Frontend** (`pantrypal-frontend`) does not know about any of the authentication work yet; what it has to do
+  (CSRF cookie/header, login flow, email verification page, error statuses) is in README.md, "Authentication and CSRF".
 - Not planned, but known: counters for rate limiting and chat memory are in memory (lost on restart); the `__Host-` cookie
   prefix is not used because it breaks plain `http://localhost` development.
